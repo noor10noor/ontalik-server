@@ -33,12 +33,20 @@ function newCode() {
   }
 }
 
+// Oradagi proksi yopilish kadrini 30 soniyagacha ushlab qoladi: sababini xabar qilib aytamiz, keyin o'zimiz uzamiz
 function fail(ws, why) {
   tell(ws, { t: 'err', why });
   ws.close();
+  setTimeout(() => ws.terminate(), 1500);
 }
 
 function control(ws, d) {
+  if (d.t === 'bye') {
+    leave(ws);
+    ws.close();
+    setTimeout(() => ws.terminate(), 1500);
+    return;
+  }
   if (!ws.room) {
     if (d.t === 'host') {
       if (rooms.size >= MAX_ROOMS) return fail(ws, 'busy');
@@ -59,7 +67,7 @@ function control(ws, d) {
     }
   } else if (d.t === 'kick' && ws.room.host === ws) {
     const p = ws.room.peers.get(Number(d.id));
-    if (p) p.close();
+    if (p) { leave(p); fail(p, 'host'); }
   }
 }
 
@@ -92,7 +100,7 @@ function leave(ws) {
   ws.room = null;
   if (room.host === ws) {
     rooms.delete(room.code);
-    for (const p of room.peers.values()) { p.room = null; p.close(); }
+    for (const p of room.peers.values()) { p.room = null; fail(p, 'host'); }
   } else if (room.peers.delete(ws.id)) {
     tell(room.host, { t: 'out', id: ws.id });
   }
