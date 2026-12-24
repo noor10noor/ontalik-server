@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>NOOR — party game for 2–10 friends</title>
+<meta name="description" content="Seven table games for 2-10 friends: Bunker, Danger Button, Mafia, Durak, Ludo, chess and checkers. Play in the browser on phone or PC.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="NOOR">
+<meta name="theme-color" content="#0b0c0c"><meta name="format-detection" content="telephone=no">
+<meta property="og:title" content="NOOR"><meta property="og:description" content="Join my room and play! 2–10 players, phone or PC."><meta property="og:image" content="icon.png">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="app.webmanifest">
+<style>
+html,body{margin:0;height:100%;background:#0b0c0c;color:#eedcb0;overflow:hidden;position:fixed;inset:0;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font:600 18px/1.4 system-ui,sans-serif}
+canvas{display:block;outline:none;touch-action:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;background:#0b0c0c}
+#load h1{margin:0;font:800 clamp(48px,16vw,96px)/1 Impact,"Arial Narrow",sans-serif}
+#bar{width:min(320px,76vw);height:20px;border:4px solid #17191c;border-radius:8px;background:#17191c;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:#e8ad33;border-radius:4px}
+p{margin:0;max-width:34ch}
+#ask{position:fixed;inset:0;display:none;background:rgba(5,6,7,.82);padding:14vh 20px 0;box-sizing:border-box;touch-action:auto}
+#ask form{max-width:420px;margin:0 auto;display:grid;gap:12px}
+#ask input{font:700 30px system-ui,sans-serif;text-align:center;padding:16px;border-radius:10px;border:5px solid #e8ad33;background:#f3e4bf;color:#17191c;min-width:0;-webkit-user-select:text;user-select:text}
+#ask button{font:800 24px system-ui,sans-serif;padding:16px;border:0;border-radius:10px;background:#e8ad33;color:#17191c}
+</style></head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="load"><h1>NOOR</h1><div id="bar"><i id="fill"></i></div><p id="note" role="status">Loading…</p></div>
+<div id="ask"><form><input autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button></button></form></div>
+<script src="index.js?v=0.14a"></script>
+<script>
+{
+  const V = '0.14a', FILES = {"wasm": ["wasm1.bin"], "pck": ["pck1.bin", "pck2.bin"]}, SIZE = {"wasm": 9538443, "pck": 34339302};
+  const T = { uz: ['Yuklanyapti', 'Tayyorlanyapti…', 'O‘yin ochilmadi', 'Sahifani Safari yoki Chrome’da ochib ko‘ring.'], kk: ['Жүктелуде', 'Дайындалуда…', 'Ойын ашылмады', 'Бетті Safari немесе Chrome арқылы ашып көріңіз.'] }[(navigator.language || '').slice(0, 2)] || ['Loading', 'Getting ready…', 'The game did not open', 'Try opening this page in Safari or Chrome.'];
+  const got = {}, $ = i => document.getElementById(i), fill = $('fill'), note = $('note'), load = $('load');
+  const all = SIZE.wasm + SIZE.pck;
+  const show = () => {
+    const n = Math.min(all, Object.values(got).reduce((a, b) => a + b, 0));
+    fill.style.width = 100 * n / all + '%';
+    note.textContent = n >= all ? T[1] : `${T[0]}: ${(n / 1e6).toFixed(0)} / ${(all / 1e6).toFixed(0)} MB`;
+  };
+  const real = window.fetch.bind(window);
+  // siqilgan bo'laklarni ketma-ket o'qib, brauzerning o'zida ochamiz
+  const unpack = async (name, type) => {
+    const parts = await Promise.all(FILES[name].map(f => real(f + '?v=' + V)));
+    for (const r of parts) if (!r.ok) throw new Error(r.status);
+    got[name] = 0;
+    const one = new ReadableStream({
+      async start(k) {
+        try { for (const r of parts) { const q = r.body.getReader(); for (;;) { const { done, value } = await q.read(); if (done) break; got[name] += value.length; show(); k.enqueue(value); } } k.close(); } catch (e) { k.error(e); }
+      }
+    });
+    return new Response(one.pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': type } });
+  };
+  window.fetch = (u, o) => {
+    const s = String(u && u.url || u);
+    if (s.endsWith('index.wasm')) return unpack('wasm', 'application/wasm');
+    if (s.endsWith('index.pck')) return unpack('pck', 'application/octet-stream');
+    return real(u, o);
+  };
+  // matn yozish oynasi (telefon klaviaturasi uchun)
+  const ask = $('ask'), form = ask.firstElementChild, inp = form.querySelector('input'), ok = form.querySelector('button');
+  let cb = null;
+  const end = v => { if (!cb) return; const c = cb; cb = null; ask.style.display = 'none'; inp.blur(); window.scrollTo(0, 0); c(v); $('canvas').focus(); };
+  form.onsubmit = e => { e.preventDefault(); end(inp.value.trim()); };
+  ask.onclick = e => { if (e.target === ask) end(null); };
+  for (const t of ['keydown', 'keyup', 'keypress', 'touchstart', 'touchend', 'touchmove', 'mousedown', 'mouseup']) ask.addEventListener(t, e => e.stopPropagation());
+  window.noorAsk = (hint, val, max, done, f) => { cb = f; inp.placeholder = hint; inp.value = val; inp.maxLength = max; inp.autocapitalize = max > 14 ? 'characters' : 'words'; ok.textContent = done; ask.style.display = 'block'; inp.focus(); };
+  window.noorShare = code => {
+    const url = location.origin + location.pathname + '?k=' + code;
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { navigator.share({ title: 'NOOR', text: 'NOOR: ' + code, url }).catch(() => {}); return 'share'; }
+    if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+    return 'copy';
+  };
+  const fail = e => { console.error(e); load.isConnected || document.body.append(load); note.textContent = T[2] + ': ' + (e && e.message || e) + '. ' + T[3]; };
+  try {
+    const miss = Engine.getMissingFeatures({ threads: false });
+    if (!('DecompressionStream' in window)) miss.push('DecompressionStream');
+    if (miss.length) fail(miss.join(', '));
+    else new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: {}, focusCanvas: true, gdextensionLibs: [], serviceWorker: '', ensureCrossOriginIsolationHeaders: false })
+      .startGame({}).then(() => load.remove(), fail);
+  } catch (e) { fail(e); }
+}
+</script>
+</body></html>
