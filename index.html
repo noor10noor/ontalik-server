@@ -24,10 +24,10 @@ p{margin:0;max-width:34ch}
 <canvas id="canvas" tabindex="0"></canvas>
 <div id="load"><h1>NOOR</h1><div id="bar"><i id="fill"></i></div><p id="note" role="status">Loading…</p></div>
 <div id="ask"><form><input autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button></button></form></div>
-<script src="index.js?v=0.17"></script>
+<script src="index.js?v=0.18"></script>
 <script>
 {
-  const V = '0.17', FILES = {"wasm": ["wasm1.bin"], "pck": ["pck1.bin", "pck2.bin", "pck3.bin"]}, SIZE = {"wasm": 9538443, "pck": 40087667};
+  const V = '0.18', FILES = {"wasm": ["wasm1.bin"], "pck": ["pck1.bin", "pck2.bin", "pck3.bin"]}, SIZE = {"wasm": 9538443, "pck": 55410701};
   const T = { uz: ['Yuklanyapti', 'Tayyorlanyapti…', 'O‘yin ochilmadi', 'Sahifani Safari yoki Chrome’da ochib ko‘ring.'], kk: ['Жүктелуде', 'Дайындалуда…', 'Ойын ашылмады', 'Бетті Safari немесе Chrome арқылы ашып көріңіз.'] }[(navigator.language || '').slice(0, 2)] || ['Loading', 'Getting ready…', 'The game did not open', 'Try opening this page in Safari or Chrome.'];
   const got = {}, $ = i => document.getElementById(i), fill = $('fill'), note = $('note'), load = $('load');
   const all = SIZE.wasm + SIZE.pck;
