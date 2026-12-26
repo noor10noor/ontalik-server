@@ -12,6 +12,7 @@ const MAX_ROOMS = 300;
 const MAX_PER_IP = 40;
 const MSG_PER_SEC = 200;
 const BYTES_PER_SEC = 200 * 1024;
+const QUICK_PER_IP = 6; // bitta manzildan bir vaqtda ko'pi bilan shuncha ochiq tasodifiy xona
 const HOST_WAIT = 75000; // xona egasining aloqasi uzilsa, xona shuncha vaqt kutib turadi
 const BACKLOG = 512 * 1024; // sekin internetda ovoz navbatga yig'ilib qolmasin
 
@@ -55,6 +56,45 @@ function hostBack(ws, room) {
   for (const p of room.peers.values()) tell(p, { t: 'back' });
 }
 
+const word = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
+
+function makeRoom(ws, more) {
+  const code = newCode();
+  ws.room = { code, key: secret(), host: ws, peers: new Map(), next: 2, timer: null, ...more };
+  ws.id = 1;
+  rooms.set(code, ws.room);
+  tell(ws, { t: 'room', code, key: ws.room.key, pub: !!ws.room.pub });
+}
+
+function enterRoom(ws, room) {
+  ws.room = room;
+  ws.id = room.next++;
+  ws.key = secret();
+  room.peers.set(ws.id, ws);
+  tell(room.host, { t: 'in', id: ws.id });
+  tell(ws, { t: 'joined', id: ws.id, key: ws.key, code: room.code });
+  if (!room.host) tell(ws, { t: 'wait' });
+}
+
+// Butun dunyo bilan o'yin: shu o'yinni kutayotgan ochiq xonaga qo'shadi, bo'lmasa yangisini ochadi.
+// Eng ko'p odam yig'ilgan xona birinchi to'ladi.
+function quick(ws, d) {
+  const pub = word(d.mode);
+  if (!pub) return fail(ws, 'nocode');
+  const v = Number(d.v) || 0;
+  const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(d.n) || 4));
+  let best = null;
+  let mine = 0;
+  for (const r of rooms.values()) {
+    if (r.ip === ws.ip && r.pub) mine++;
+    if (r.pub !== pub || r.v !== v || !r.open || !r.host || r.host.readyState !== 1 || r.peers.size + 1 >= r.cap) continue;
+    if (!best || r.peers.size > best.peers.size) best = r;
+  }
+  if (best) return enterRoom(ws, best);
+  if (rooms.size >= MAX_ROOMS || mine >= QUICK_PER_IP) return fail(ws, 'busy');
+  makeRoom(ws, { pub, v, cap, open: true, ip: ws.ip });
+}
+
 function control(ws, d) {
   if (d.t === 'bye') {
     leave(ws, true);
@@ -69,11 +109,9 @@ function control(ws, d) {
       hostBack(ws, room);
     } else if (d.t === 'host') {
       if (rooms.size >= MAX_ROOMS) return fail(ws, 'busy');
-      const code = newCode();
-      ws.room = { code, key: secret(), host: ws, peers: new Map(), next: 2, timer: null };
-      ws.id = 1;
-      rooms.set(code, ws.room);
-      tell(ws, { t: 'room', code, key: ws.room.key });
+      makeRoom(ws, {});
+    } else if (d.t === 'quick') {
+      quick(ws, d);
     } else if (d.t === 'join') {
       const room = rooms.get(String(d.code || '').toUpperCase());
       if (!room) return fail(ws, 'nocode');
@@ -81,14 +119,10 @@ function control(ws, d) {
         for (const p of room.peers.values()) if (p.key === d.re) { leave(p, true); p.terminate(); }
       }
       if (room.peers.size >= MAX_PLAYERS - 1) return fail(ws, 'full');
-      ws.room = room;
-      ws.id = room.next++;
-      ws.key = secret();
-      room.peers.set(ws.id, ws);
-      tell(room.host, { t: 'in', id: ws.id });
-      tell(ws, { t: 'joined', id: ws.id, key: ws.key });
-      if (!room.host) tell(ws, { t: 'wait' });
+      enterRoom(ws, room);
     }
+  } else if (d.t === 'open' && ws.room.host === ws && ws.room.pub) {
+    ws.room.open = !!d.on; // o'yin boshlandi yoki yana odam kutyapti
   } else if (d.t === 'kick' && ws.room.host === ws) {
     const p = ws.room.peers.get(Number(d.id));
     if (p) { leave(p, true); fail(p, 'host'); }
@@ -144,6 +178,7 @@ wss.on('connection', (ws, req) => {
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
   const n = (perIp.get(ip) || 0) + 1;
   perIp.set(ip, n);
+  ws.ip = ip;
   ws.alive = true;
   ws.msgs = 0;
   ws.bytes = 0;
